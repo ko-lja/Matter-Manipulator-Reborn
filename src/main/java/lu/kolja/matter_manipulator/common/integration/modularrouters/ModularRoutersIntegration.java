@@ -10,8 +10,10 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
 
 import lu.kolja.matter_manipulator.api.*;
+import me.desht.modularrouters.block.ModularRouterBlock;
 import me.desht.modularrouters.block.tile.ModularRouterBlockEntity;
 import me.desht.modularrouters.item.augment.AugmentItem;
 import me.desht.modularrouters.item.module.ModuleItem;
@@ -19,8 +21,8 @@ import me.desht.modularrouters.item.module.TargetedModule;
 import me.desht.modularrouters.logic.ModuleTarget;
 import net.minecraftforge.items.ItemStackHandler;
 import net.minecraftforge.registries.ForgeRegistries;
+import org.jetbrains.annotations.Nullable;
 
-import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
@@ -28,16 +30,31 @@ import java.util.function.Supplier;
 public final class ModularRoutersIntegration {
 
     public static final ResourceLocation ROUTER_ID = ResourceLocation.fromNamespaceAndPath("modularrouters", "router");
+    public static final ResourceLocation ORIENTATION_ID = ResourceLocation.fromNamespaceAndPath("modularrouters", "orientation");
 
     public static void register(IntegrationRegistrar registrar) {
         var router = block("modular_router");
         registrar.block(ROUTER_ID, new RouterIntegration(), router);
+        registrar.block(ORIENTATION_ID, new OrientationIntegration(), router);
     }
 
     private static Block block(String path) {
         return ForgeRegistries.BLOCKS.getHolder(ResourceLocation.fromNamespaceAndPath("modularrouters", path))
             .orElseThrow(() -> new IllegalStateException("Modular Routers did not register modularrouters:" + path))
             .value();
+    }
+
+    private static final class OrientationIntegration implements BlockIntegration {
+        @Override
+        public @Nullable BlockState transformState(IntegrationContext.Transform context, @Nullable BlockState transformed) {
+            if (transformed == null) {
+                return null;
+            }
+            var state = context.state();
+            var facing = state.getValue(ModularRouterBlock.FACING);
+            transformed = transformed.setValue(ModularRouterBlock.FACING, context.transform().transform(facing));
+            return transformed;
+        }
     }
 
     private static final class RouterIntegration implements BlockIntegration {
