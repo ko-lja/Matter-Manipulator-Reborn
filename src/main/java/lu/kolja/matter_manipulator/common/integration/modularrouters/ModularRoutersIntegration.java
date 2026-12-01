@@ -9,6 +9,7 @@ import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -19,6 +20,8 @@ import me.desht.modularrouters.item.augment.AugmentItem;
 import me.desht.modularrouters.item.module.ModuleItem;
 import me.desht.modularrouters.item.module.TargetedModule;
 import me.desht.modularrouters.logic.ModuleTarget;
+import me.desht.modularrouters.util.BlockUtil;
+import me.desht.modularrouters.util.MiscUtil;
 import net.minecraftforge.items.ItemStackHandler;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.jetbrains.annotations.Nullable;
@@ -132,9 +135,7 @@ public final class ModularRoutersIntegration {
                     var targetNbt = new CompoundTag();
                     targetNbt.put("pos", serializeGlobalPosOffset(context, singleTarget.gPos));
                     targetNbt.putByte("face", (byte) singleTarget.face.get3DDataValue());
-                    moduleNbtTag.getCompound("modularrouters").put("Target", targetNbt);
-                } else {
-                    moduleNbtTag.getCompound("modularrouters").remove("Target");
+                    moduleTag.put("modularRouterSingleTarget", targetNbt);
                 }
 
                 var targets = Util.make(new ListTag(), (listTag) -> TargetedModule.getTargets(module, false)
@@ -146,12 +147,12 @@ public final class ModularRoutersIntegration {
                         targetNbt.putByte("face", (byte) target.face.get3DDataValue());
                         listTag.add(targetNbt);
                     }));
-
                 if (!targets.isEmpty()) {
-                    moduleNbtTag.getCompound("modularrouters").put("MultiTarget", targets);
-                } else {
-                    moduleNbtTag.getCompound("modularrouters").remove("MultiTarget");
+                    moduleTag.put("modularRouterMultiTarget", targets);
                 }
+
+                moduleNbtTag.getCompound("modularrouters").remove("MultiTarget");
+                moduleTag.getCompound("modularrouters").remove("Target");
             }
 
             return moduleTag;
@@ -174,11 +175,11 @@ public final class ModularRoutersIntegration {
                 if (item.isEmpty() || !(item.getItem() instanceof TargetedModule)) {
                     continue;
                 }
-                var singleTargetNbt = itemTag.getCompound("modularrouters").getCompound("Target");
+                var singleTargetNbt = child(itemTag, "modularRouterSingleTarget");
                 if (!singleTargetNbt.isEmpty()) {
                     transformTarget(context, singleTargetNbt);
                 }
-                var targetsNbt = itemTag.getCompound("modularrouters").getList("MultiTarget", Tag.TAG_COMPOUND);
+                var targetsNbt = itemTag.getList("modularRouterMultiTarget", Tag.TAG_COMPOUND);
                 for (var j = 0; j < targetsNbt.size(); j++) {
                     transformTarget(context, targetsNbt.getCompound(j));
                 }
@@ -231,7 +232,7 @@ public final class ModularRoutersIntegration {
                     return counter.getAugments().isEmpty();
                 }), (prepared, acquired) -> {
                     if (acquired.isEmpty()) return;
-                    prepared.put(key, acquired.serializeNBT());
+                    prepared.put(key, item.serializeNBT());
                 });
 
                 if (item.getItem() instanceof ModuleItem && item.getTag() != null) {
@@ -242,6 +243,7 @@ public final class ModularRoutersIntegration {
                         var augment = agumentsHandler.getStackInSlot(slotIndex);
                         if (augment.isEmpty()) continue;
                         component.component(ItemRequirement.exact(augment), (prepared, acquired) -> {
+                            if (acquired.isEmpty()) return;
                             addToAugmentsInventory(child(prepared, key), slotIndex, acquired);
                         });
                     }
@@ -274,11 +276,29 @@ public final class ModularRoutersIntegration {
         }
 
         private static List<Install> installs(ModularRouterBlockEntity router, CompoundTag payload) {
+            var level = router.nonNullLevel();
+
             var installs = new ArrayList<Install>();
             for (var i = 0; i < MODULE_SLOT_COUNT; i++) {
                 var key = "module" + i;
-                var item = ItemStack.of(payload.getCompound(key));
-                // TODO: should transform modules, and correctly apply the transforms
+                var moduleNbt = payload.getCompound(key).copy();
+                if (moduleNbt.contains("modularRouterSingleTarget", Tag.TAG_COMPOUND)) {
+                    var offsetTargetNbt = moduleNbt.getCompound("modularRouterSingleTarget");
+                    var targetNbt = targetFromOffsetTarget(router, level, offsetTargetNbt);
+                    child(child(moduleNbt, "tag"), "modularrouters").put("Target", targetNbt);
+                    moduleNbt.remove("modularRouterSingleTarget");
+                }
+                if (moduleNbt.contains("modularRouterMultiTarget", Tag.TAG_LIST)) {
+                    var targetsNbt = Util.make(new ListTag(), (listTag) ->
+                        moduleNbt.getList("modularRouterMultiTarget", Tag.TAG_COMPOUND)
+                            .stream()
+                            .map(CompoundTag.class::cast)
+                            .map(offsetTargetNbt -> targetFromOffsetTarget(router, level, offsetTargetNbt))
+                            .forEach(listTag::add));
+                    child(child(moduleNbt, "tag"), "modularrouters").put("MultiTarget", targetsNbt);
+                    moduleNbt.remove("modularRouterMultiTarget");
+                }
+                var item = ItemStack.of(moduleNbt);
                 installs.add(new Install((ItemStackHandler) router.getModules(), i, item));
             }
             for (var i = 0; i < UPGRADE_SLOT_COUNT; i++) {
@@ -292,6 +312,14 @@ public final class ModularRoutersIntegration {
                 installs.add(new Install((ItemStackHandler) router.getBuffer(), i, item));
             }
             return installs;
+        }
+
+        private static CompoundTag targetFromOffsetTarget(ModularRouterBlockEntity router, Level level, CompoundTag targetNbt) {
+            var face = Direction.from3DDataValue(targetNbt.getByte("face"));
+            var offset = NbtUtils.readBlockPos(targetNbt.getCompound("pos"));
+            var pos = router.getBlockPos().offset(offset);
+            var target = new ModuleTarget(MiscUtil.makeGlobalPos(level, pos), face, BlockUtil.getBlockName(level, pos));
+            return target.toNBT();
         }
 
         @Override
