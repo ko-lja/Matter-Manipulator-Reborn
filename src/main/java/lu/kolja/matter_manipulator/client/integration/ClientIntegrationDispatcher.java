@@ -3,6 +3,7 @@ package lu.kolja.matter_manipulator.client.integration;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import lu.kolja.matter_manipulator.api.client.PreviewDetail;
+import lu.kolja.matter_manipulator.api.client.PreviewView;
 import lu.kolja.matter_manipulator.api.DirectionTransform;
 import lu.kolja.matter_manipulator.common.manipulator.ToolTransform;
 import lu.kolja.matter_manipulator.common.state.CapturedBlock;
@@ -58,9 +59,10 @@ public final class ClientIntegrationDispatcher {
             BlockState state,
             CapturedBlock captured,
             Set<Direction> lineDirections,
-            PreviewDetail detail
+            PreviewDetail detail,
+            PreviewView view
     ) {
-        return get().create(level, pos, state, captured, lineDirections, detail);
+        return get().create(level, pos, state, captured, lineDirections, detail, view);
     }
 
     public static ModelData fromWorld(

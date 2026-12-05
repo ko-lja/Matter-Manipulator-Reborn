@@ -1,5 +1,8 @@
 package lu.kolja.matter_manipulator.client.preview;
 
+import lu.kolja.matter_manipulator.api.BlockSnapshot;
+import lu.kolja.matter_manipulator.api.client.PreviewView;
+import lu.kolja.matter_manipulator.common.state.CapturedBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.BlockAndTintGetter;
@@ -10,35 +13,53 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.lighting.LevelLightEngine;
 import net.minecraft.world.level.material.FluidState;
+import org.jetbrains.annotations.Nullable;
 
-final class PreviewContentLevel implements BlockAndTintGetter {
+import java.util.IdentityHashMap;
+import java.util.Map;
+
+final class PreviewContentLevel implements PreviewView {
     private final PreviewContent content;
     private final BlockAndTintGetter world;
     private final BlockPos tintOrigin;
     private final BlockPos entityPos;
     private final BlockEntity entity;
+    private final Map<CapturedBlock, BlockSnapshot> snapshots;
 
     PreviewContentLevel(PreviewContent content, BlockAndTintGetter world, BlockPos tintOrigin) {
-        this(content, world, tintOrigin, null, null);
+        this(content, world, tintOrigin, null, null, new IdentityHashMap<>());
     }
 
     private PreviewContentLevel(PreviewContent content, BlockAndTintGetter world, BlockPos tintOrigin,
-            BlockPos entityPos, BlockEntity entity) {
+            BlockPos entityPos, BlockEntity entity, Map<CapturedBlock, BlockSnapshot> snapshots) {
         this.content = content;
         this.world = world;
         this.tintOrigin = tintOrigin;
         this.entityPos = entityPos;
         this.entity = entity;
+        this.snapshots = snapshots;
     }
 
     PreviewContentLevel withBlockEntity(BlockPos pos, BlockEntity blockEntity) {
-        return new PreviewContentLevel(content, world, tintOrigin, pos.immutable(), blockEntity);
+        return new PreviewContentLevel(content, world, tintOrigin, pos.immutable(), blockEntity, snapshots);
     }
 
     @Override
     public BlockState getBlockState(BlockPos pos) {
         var state = content.state(pos.getX(), pos.getY(), pos.getZ());
         return state == null ? Blocks.AIR.defaultBlockState() : state;
+    }
+
+    @Override
+    public @Nullable BlockSnapshot captured(BlockPos pos) {
+        var visual = content.visual(pos.getX(), pos.getY(), pos.getZ());
+        CapturedBlock captured = null;
+        if (visual instanceof PreviewVisual.Captured slot) {
+            captured = slot.captured();
+        } else if (visual instanceof PreviewVisual.Exchange exchange) {
+            captured = exchange.target();
+        }
+        return captured == null ? null : snapshots.computeIfAbsent(captured, CapturedBlock::snapshot);
     }
 
     @Override

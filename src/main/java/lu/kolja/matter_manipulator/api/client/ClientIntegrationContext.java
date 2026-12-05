@@ -24,7 +24,8 @@ public final class ClientIntegrationContext {
             BlockState state,
             @Nullable BlockSnapshot captured,
             Set<Direction> lineDirections,
-            PreviewDetail detail
+            PreviewDetail detail,
+            PreviewView view
     ) {
         public CapturedPreview {
             lineDirections = Set.copyOf(lineDirections);

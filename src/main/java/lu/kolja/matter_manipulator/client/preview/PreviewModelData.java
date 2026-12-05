@@ -8,6 +8,7 @@ import lu.kolja.matter_manipulator.api.client.PreviewDetail;
 import lu.kolja.matter_manipulator.api.client.PreviewModels;
 import lu.kolja.matter_manipulator.common.build.CableRoute;
 import lu.kolja.matter_manipulator.common.manipulator.ToolTransform;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -16,6 +17,7 @@ import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.client.model.data.ModelData;
+import net.minecraftforge.client.model.data.ModelProperty;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -27,23 +29,60 @@ public final class PreviewModelData {
 
     private PreviewModelData() {}
 
-    static ModelData resolve(Level level, PreviewVisual visual, BlockPos localPos, BlockState state,
-            PreviewDetail detail) {
+    static ModelData resolve(Level level, PreviewContentLevel view, PreviewVisual visual, BlockPos localPos,
+            BlockState state, PreviewDetail detail) {
         try {
             if (visual instanceof PreviewVisual.Captured captured) {
                 return ClientIntegrationDispatcher.create(level, localPos, state, captured.captured(),
-                        CableRoute.directions(captured.lineMask()), detail);
+                        CableRoute.directions(captured.lineMask()), detail, view);
             }
             if (visual instanceof PreviewVisual.FromSource source) {
                 return fromSource(level, source, localPos, state, detail);
             }
             if (visual instanceof PreviewVisual.Exchange exchange) {
-                return exchange(level, exchange, localPos, state, detail);
+                return exchange(level, view, exchange, localPos, state, detail);
             }
             return ModelData.EMPTY;
         } catch (RuntimeException | LinkageError exception) {
             return failed(state, exception);
         }
+    }
+
+    /** Lets the block's own model read the preview around it, and moves single-block render levels into it. */
+    static ModelData complete(PreviewContentLevel view, BlockPos localPos, BlockState state, ModelData modelData) {
+        if (modelData.getProperties().isEmpty()) {
+            PreviewDebugStats.modelDataBuilt();
+            modelData = Minecraft.getInstance().getBlockRenderer().getBlockModel(state)
+                    .getModelData(view, localPos, state, modelData);
+        }
+        return inContent(modelData, view);
+    }
+
+    private static ModelData inContent(ModelData data, PreviewContentLevel view) {
+        if (data.getProperties().isEmpty()) {
+            return data;
+        }
+        ModelData.Builder result = null;
+        for (var property : data.getProperties()) {
+            var value = data.get(property);
+            Object replacement = null;
+            if (value instanceof PreviewModels.SingleBlockPreviewLevel single) {
+                replacement = view.withBlockEntity(single.previewPos(), single.previewBlockEntity());
+            } else if (value instanceof ModelData nested) {
+                var converted = inContent(nested, view);
+                replacement = converted == nested ? null : converted;
+            }
+            if (replacement != null) {
+                result = result == null ? data.derive() : result;
+                put(result, property, replacement);
+            }
+        }
+        return result == null ? data : result.build();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> void put(ModelData.Builder builder, ModelProperty<T> property, Object value) {
+        builder.with(property, (T) value);
     }
 
     static ClientIntegrationDispatcher.StaticRender renderStatic(Level level, BlockAndTintGetter view, PreviewVisual visual,
@@ -72,14 +111,14 @@ public final class PreviewModelData {
         return PreviewModels.blockModelData(level, source.sourcePos(), source.sourceState(), ModelData.EMPTY);
     }
 
-    private static ModelData exchange(Level level, PreviewVisual.Exchange exchange, BlockPos localPos,
-            BlockState state, PreviewDetail detail) {
+    private static ModelData exchange(Level level, PreviewContentLevel view, PreviewVisual.Exchange exchange,
+            BlockPos localPos, BlockState state, PreviewDetail detail) {
         var inherited = ClientIntegrationDispatcher.fromWorld(level, exchange.pos(), exchange.sourceState(), localPos, state,
                 ToolTransform.IDENTITY, detail);
         if (hasProperties(inherited)) {
             return inherited;
         }
-        return ClientIntegrationDispatcher.create(level, localPos, state, exchange.target(), Set.of(), detail);
+        return ClientIntegrationDispatcher.create(level, localPos, state, exchange.target(), Set.of(), detail, view);
     }
 
     public static boolean hasProperties(ModelData modelData) {

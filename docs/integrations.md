@@ -236,7 +236,9 @@ ClientIntegrations.register(registrar -> registrar.preview(MACHINE, new ClientPr
 
 `create` serves saved blocks and cable templates, `fromWorld` live COPY and MOVE sources. Return `ModelData.EMPTY` to
 leave the block to vanilla. The result is built into a cached mesh, so it must describe a static look, and positions
-are preview-local. At `PreviewDetail.STATIC` never construct a block entity. Override `renderStatic` for blocks that
+are preview-local. A block that connects to its neighbours once placed can read them from `context.view()`, which holds
+the other preview blocks and their captured data. At `PreviewDetail.STATIC` never construct a block entity. Override
+`renderStatic` for blocks that
 have no baked model, and `previewIcon` to choose the item shown for a captured block.
 
 ## Checklist

@@ -2,6 +2,7 @@ package lu.kolja.matter_manipulator.client.integration.gtceu.v8;
 
 import com.gregtechceu.gtceu.api.block.PipeBlock;
 import com.gregtechceu.gtceu.api.blockentity.PipeBlockEntity;
+import com.gregtechceu.gtceu.api.pipenet.IPipeNode;
 import com.gregtechceu.gtceu.client.model.GTModelProperties;
 import lu.kolja.matter_manipulator.client.integration.gtceu.GTClientAccess;
 import net.minecraft.core.BlockPos;
@@ -22,6 +23,14 @@ public final class GTV8ClientAccess implements GTClientAccess {
                 .with(GTModelProperties.PIPE_CONNECTION_MASK, connections)
                 .with(GTModelProperties.PIPE_BLOCKED_MASK, blockedConnections)
                 .build();
+    }
+
+    @Override
+    public ModelData pipeModelData(BlockEntity pipe, BlockAndTintGetter level) {
+        if (!(pipe instanceof IPipeNode<?, ?> node)) {
+            return ModelData.EMPTY;
+        }
+        return pipeModelData(level, pipe.getBlockPos(), node.getVisualConnections(), node.getBlockedConnections());
     }
 
     @Override

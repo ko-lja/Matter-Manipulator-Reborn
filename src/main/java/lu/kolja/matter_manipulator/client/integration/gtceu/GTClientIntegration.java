@@ -72,12 +72,7 @@ public final class GTClientIntegration {
                     context.state(),
                     pipe
                 );
-                return pipeModelData(
-                    previewLevel,
-                    context.pos(),
-                    context.state(),
-                    ModelData.builder().with(PreviewModels.RENDER_LEVEL, previewLevel).build()
-                );
+                return pipeModelData(client, previewLevel, context.pos(), context.state(), pipe);
             }
 
             @Override
@@ -104,12 +99,7 @@ public final class GTClientIntegration {
                     context.previewState(),
                     previewPipe
                 );
-                return pipeModelData(
-                    previewLevel,
-                    context.previewPos(),
-                    context.previewState(),
-                    ModelData.builder().with(PreviewModels.RENDER_LEVEL, previewLevel).build()
-                );
+                return pipeModelData(client, previewLevel, context.previewPos(), context.previewState(), previewPipe);
             }
 
             private boolean simpleSyntheticPipe(BlockSnapshot captured, CompoundTag payload) {
@@ -157,12 +147,14 @@ public final class GTClientIntegration {
     }
 
     private static ModelData pipeModelData(
+            GTClientAccess client,
             BlockAndTintGetter level,
             BlockPos pos,
             BlockState state,
-            ModelData baseData
+            BlockEntity pipe
     ) {
         PreviewDebugStats.gtceuModelDataBuilt();
+        var baseData = client.pipeModelData(pipe, level).derive().with(PreviewModels.RENDER_LEVEL, level).build();
         var modelData = PreviewModels.blockModelData(level, pos, state, baseData);
         if (modelData.has(PreviewModels.RENDER_LEVEL)) {
             return modelData;

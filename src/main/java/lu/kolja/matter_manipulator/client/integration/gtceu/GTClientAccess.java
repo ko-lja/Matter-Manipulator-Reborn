@@ -12,6 +12,8 @@ public interface GTClientAccess {
 
     ModelData pipeModelData(BlockAndTintGetter level, BlockPos pos, int connections, int blockedConnections);
 
+    ModelData pipeModelData(BlockEntity pipe, BlockAndTintGetter level);
+
     @Nullable
     BlockEntity previewPipe(
             BlockState state,

@@ -1317,9 +1317,15 @@ public final class PreviewRenderer {
         private static PreviewBlock resolve(Minecraft minecraft, PreviewContentLevel view,
                 @Nullable PreviewVisual visual, BlockPos pos, BlockState state, PreviewDetail geometryDetail) {
             var geometry = PreviewStaticGeometry.record(minecraft.level, view, visual, pos, state, geometryDetail);
-            var modelData = geometry != null ? ModelData.EMPTY
-                    : PreviewModelData.resolve(minecraft.level, visual, pos, state, PreviewDetail.STATIC);
-            return new PreviewBlock(pos, state, modelData, new AABB(pos), geometry);
+            if (geometry != null) {
+                return new PreviewBlock(pos, state, ModelData.EMPTY, new AABB(pos), geometry);
+            }
+            var modelData = PreviewModelData.resolve(minecraft.level, view, visual, pos, state, geometryDetail);
+            try {
+                modelData = PreviewModelData.complete(view, pos, state, modelData);
+            } catch (RuntimeException | LinkageError ignored) {
+            }
+            return new PreviewBlock(pos, state, modelData, new AABB(pos), null);
         }
     }
 

@@ -8,7 +8,6 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import lu.kolja.matter_manipulator.MatterManipulator;
 import lu.kolja.matter_manipulator.client.integration.ClientIntegrationDispatcher;
 import lu.kolja.matter_manipulator.api.client.PreviewDetail;
-import lu.kolja.matter_manipulator.api.client.PreviewModels;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.LightTexture;
@@ -33,7 +32,6 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraftforge.client.model.data.ModelData;
-import net.minecraftforge.client.model.data.ModelProperty;
 import org.joml.Matrix4f;
 
 import java.io.ByteArrayOutputStream;
@@ -292,16 +290,13 @@ final class CompiledPreview implements AutoCloseable {
                         }
                         continue;
                     }
-                    var modelData = PreviewModelData.resolve(minecraft.level, section.visual(index), pos, state, detail);
+                    var modelData = PreviewModelData.resolve(minecraft.level, level, section.visual(index), pos, state,
+                            detail);
                     if (state.getRenderShape() != RenderShape.MODEL && !PreviewModelData.hasProperties(modelData)) {
                         outlines.add(index);
                         continue;
                     }
-                    if (modelData.getProperties().isEmpty()) {
-                        PreviewDebugStats.modelDataBuilt();
-                        modelData = renderer.getBlockModel(state).getModelData(level, pos, state, modelData);
-                    }
-                    modelData = inContent(modelData, level);
+                    modelData = PreviewModelData.complete(level, pos, state, modelData);
                     PreviewDebugStats.modelRendered();
                     if (opaque) {
                         renderOpaque(minecraft, pose, buffer, state, pos, modelData, level);
@@ -406,33 +401,6 @@ final class CompiledPreview implements AutoCloseable {
         public void unsetDefaultColor() {
             delegate.unsetDefaultColor();
         }
-    }
-
-    private static ModelData inContent(ModelData data, PreviewContentLevel level) {
-        if (data.getProperties().isEmpty()) {
-            return data;
-        }
-        ModelData.Builder result = null;
-        for (var property : data.getProperties()) {
-            var value = data.get(property);
-            Object replacement = null;
-            if (value instanceof PreviewModels.SingleBlockPreviewLevel single) {
-                replacement = level.withBlockEntity(single.previewPos(), single.previewBlockEntity());
-            } else if (value instanceof ModelData nested) {
-                var converted = inContent(nested, level);
-                replacement = converted == nested ? null : converted;
-            }
-            if (replacement != null) {
-                result = result == null ? data.derive() : result;
-                put(result, property, replacement);
-            }
-        }
-        return result == null ? data : result.build();
-    }
-
-    @SuppressWarnings("unchecked")
-    private static <T> void put(ModelData.Builder builder, ModelProperty<T> property, Object value) {
-        builder.with(property, (T) value);
     }
 
     private boolean opaqueCube(Minecraft minecraft, BlockState state) {

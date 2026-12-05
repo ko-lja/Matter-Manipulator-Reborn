@@ -9,6 +9,7 @@ import lu.kolja.matter_manipulator.client.preview.PreviewModelData;
 import lu.kolja.matter_manipulator.api.client.ClientIntegrationContext;
 import lu.kolja.matter_manipulator.api.client.ClientPreviewIntegration;
 import lu.kolja.matter_manipulator.api.client.PreviewDetail;
+import lu.kolja.matter_manipulator.api.client.PreviewView;
 import lu.kolja.matter_manipulator.api.DirectionTransform;
 import lu.kolja.matter_manipulator.common.manipulator.ToolTransform;
 import lu.kolja.matter_manipulator.common.state.CapturedBlock;
@@ -67,14 +68,15 @@ final class ClientIntegrationRegistry {
             BlockState state,
             CapturedBlock captured,
             Set<Direction> lineDirections,
-            PreviewDetail detail
+            PreviewDetail detail,
+            PreviewView view
     ) {
         var entries = matching(state);
         if (entries.isEmpty()) {
             return ModelData.EMPTY;
         }
         var context = new ClientIntegrationContext.CapturedPreview(level, pos, state,
-                captured == null ? null : captured.snapshot(), Set.copyOf(lineDirections), detail);
+                captured == null ? null : captured.snapshot(), Set.copyOf(lineDirections), detail, view);
         var combined = ModelData.EMPTY;
         for (var entry : entries) {
             try {

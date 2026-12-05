@@ -1,9 +1,11 @@
 package lu.kolja.matter_manipulator.client.integration.ae2;
 
 import appeng.api.implementations.parts.ICablePart;
+import appeng.api.networking.IInWorldGridNodeHost;
 import appeng.api.parts.IPartItem;
 import appeng.api.util.AECableType;
 import appeng.api.util.AEColor;
+import appeng.block.AEBaseEntityBlock;
 import appeng.block.networking.CableBusBlock;
 import appeng.blockentity.networking.CableBusBlockEntity;
 import appeng.client.render.cablebus.CableBusRenderState;
@@ -17,31 +19,42 @@ import lu.kolja.matter_manipulator.api.client.PreviewDetail;
 import lu.kolja.matter_manipulator.api.DirectionTransform;
 import lu.kolja.matter_manipulator.common.integration.ae2.Ae2Integration;
 import lu.kolja.matter_manipulator.common.integration.ae2.Ae2NbtTransform;
-import lu.kolja.matter_manipulator.api.BlockSnapshot;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraftforge.client.model.data.ModelData;
+import org.apache.commons.lang3.StringUtils;
+import org.jetbrains.annotations.Nullable;
 
-import java.util.HashSet;
-import java.util.Set;
 import java.util.ArrayList;
-import java.util.List;
+import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 public final class Ae2ClientIntegration {
 
     private static final String CABLE_ITEM = "cable_item";
+    private static final String PARTS = "parts";
+    private static final String FACADES = "facades";
+    private static final String ITEM = "item";
+    private static final String CENTER = "center";
     private static final String CONNECTIONS = "connections";
-    private static final Map<ResourceLocation, CableAppearance> CABLE_APPEARANCES = new HashMap<>();
+    private static final Map<ResourceLocation, Optional<CableAppearance>> CABLE_APPEARANCES = new HashMap<>();
     private static final Map<SimpleCableKey, ModelData> SIMPLE_CABLE_DATA = new HashMap<>();
+    private static final Map<BlockState, Optional<AECableType[]>> NODE_HOSTS = new ConcurrentHashMap<>();
 
     private Ae2ClientIntegration() {}
 
@@ -60,15 +73,17 @@ public final class Ae2ClientIntegration {
             if (context.captured() == null || !(context.state().getBlock() instanceof EntityBlock entityBlock)) {
                 return ModelData.EMPTY;
             }
-            var cableBusTag = cableBusTag(context.captured());
-            if (cableBusTag.isEmpty()) {
-                return ModelData.EMPTY;
-            }
-            var appearance = cableAppearance(context.captured());
-            if (appearance != null) {
-                return simpleRenderData(appearance, context.lineDirections());
+            var payload = context.payload(Ae2Integration.CABLE_ID);
+            var appearance = cableAppearance(payload);
+            var connections = connections(context, payload, appearance);
+            if (appearance != null && (context.detail() != PreviewDetail.FULL || !hasAttachments(payload))) {
+                return simpleRenderData(appearance, connections);
             }
             if (context.detail() != PreviewDetail.FULL) {
+                return ModelData.EMPTY;
+            }
+            var cableBusTag = cableBusTag(payload);
+            if (cableBusTag.isEmpty()) {
                 return ModelData.EMPTY;
             }
             PreviewDebugStats.fakeBlockEntityCreated();
@@ -79,10 +94,11 @@ public final class Ae2ClientIntegration {
             cableBus.getCableBus().readFromNBT(cableBusTag);
             cableBus.setLevel(context.level());
             var cable = cableBus.getCableBus().getPart(null);
-            if (cable != null && !context.lineDirections().isEmpty()) {
-                cable.readVisualStateFromNBT(visualConnections(context.lineDirections()));
+            if (cable != null) {
+                cable.readVisualStateFromNBT(visualConnections(connections.keySet()));
             }
             var renderState = cableBus.getCableBus().getRenderState();
+            setConnections(renderState, connections);
             renderState.setPos(context.pos());
             var baseData = renderData(renderState);
             return PreviewModels.blockModelData(
@@ -105,10 +121,10 @@ public final class Ae2ClientIntegration {
                     || !(context.level().getBlockEntity(context.sourcePos()) instanceof CableBusBlockEntity sourceCableBus)) {
                 return ModelData.EMPTY;
             }
+            var sourceState = transformed(sourceCableBus.getCableBus().getRenderState(), context.transform());
             if (context.detail() != PreviewDetail.FULL) {
-                var renderState = transformed(sourceCableBus.getCableBus().getRenderState(), context.transform());
-                renderState.setPos(context.previewPos());
-                return renderData(renderState);
+                sourceState.setPos(context.previewPos());
+                return renderData(sourceState);
             }
             PreviewDebugStats.fakeBlockEntityCreated();
             var blockEntity = entityBlock.newBlockEntity(context.previewPos(), context.previewState());
@@ -135,6 +151,7 @@ public final class Ae2ClientIntegration {
             }
 
             var renderState = previewCableBus.getCableBus().getRenderState();
+            copyConnections(sourceState, renderState);
             renderState.setPos(context.previewPos());
             var baseData = renderData(renderState);
             return PreviewModels.blockModelData(
@@ -149,6 +166,86 @@ public final class Ae2ClientIntegration {
                     baseData
             );
         }
+    }
+
+    private static Map<Direction, AECableType> connections(ClientIntegrationContext.CapturedPreview context,
+            CompoundTag payload, @Nullable CableAppearance appearance) {
+        var connections = new EnumMap<Direction, AECableType>(Direction.class);
+        if (appearance == null) {
+            return connections;
+        }
+        if (!context.lineDirections().isEmpty()) {
+            for (var side : context.lineDirections()) {
+                connections.put(side, appearance.cableType());
+            }
+            return connections;
+        }
+        var parts = payload.getCompound(PARTS);
+        for (var side : Direction.values()) {
+            if (parts.contains(side.getName(), Tag.TAG_COMPOUND)) {
+                continue;
+            }
+            var neighbourPos = context.pos().relative(side);
+            var neighbour = context.view().getBlockState(neighbourPos);
+            if (neighbour.getBlock() instanceof CableBusBlock) {
+                var captured = context.view().captured(neighbourPos);
+                var neighbourPayload = captured == null ? null : captured.payload(Ae2Integration.CABLE_ID);
+                if (neighbourPayload == null) {
+                    connections.put(side, appearance.cableType());
+                    continue;
+                }
+                var other = cableAppearance(neighbourPayload);
+                if (other == null || neighbourPayload.getCompound(PARTS).contains(side.getOpposite().getName())
+                        || !sameNetworkColor(appearance.color(), other.color())) {
+                    continue;
+                }
+                connections.put(side, AECableType.min(appearance.cableType(), other.cableType()));
+                continue;
+            }
+            nodeHostTypes(neighbour).ifPresent(types -> connections.put(side,
+                    AECableType.min(appearance.cableType(), types[side.getOpposite().ordinal()])));
+        }
+        return connections;
+    }
+
+    private static boolean sameNetworkColor(AEColor color, AEColor other) {
+        return color == other || color == AEColor.TRANSPARENT || other == AEColor.TRANSPARENT;
+    }
+
+    private static Optional<AECableType[]> nodeHostTypes(BlockState state) {
+        if (!(state.getBlock() instanceof AEBaseEntityBlock<?> entityBlock)) {
+            return Optional.empty();
+        }
+        return NODE_HOSTS.computeIfAbsent(state, ignored -> {
+            try {
+                var blockEntity = entityBlock.newBlockEntity(BlockPos.ZERO, state);
+                if (!(blockEntity instanceof IInWorldGridNodeHost host)) {
+                    return Optional.empty();
+                }
+                var types = new AECableType[Direction.values().length];
+                for (var side : Direction.values()) {
+                    types[side.ordinal()] = host.getCableConnectionType(side);
+                }
+                return Optional.of(types);
+            } catch (RuntimeException | LinkageError exception) {
+                return Optional.empty();
+            }
+        });
+    }
+
+    private static void setConnections(CableBusRenderState state, Map<Direction, AECableType> connections) {
+        state.getConnectionTypes().clear();
+        state.getConnectionTypes().putAll(connections);
+        state.getCableBusAdjacent().clear();
+    }
+
+    private static void copyConnections(CableBusRenderState source, CableBusRenderState target) {
+        target.getConnectionTypes().clear();
+        target.getConnectionTypes().putAll(source.getConnectionTypes());
+        target.getCableBusAdjacent().clear();
+        target.getCableBusAdjacent().addAll(source.getCableBusAdjacent());
+        target.getChannelsOnSide().clear();
+        target.getChannelsOnSide().putAll(source.getChannelsOnSide());
     }
 
     private static ModelData renderData(CableBusRenderState state) {
@@ -214,17 +311,20 @@ public final class Ae2ClientIntegration {
         return result;
     }
 
-    private static ModelData simpleRenderData(CableAppearance appearance, Set<Direction> directions) {
-        var key = new SimpleCableKey(appearance.cableType(), appearance.color(), directionMask(directions));
+    private static ModelData simpleRenderData(CableAppearance appearance, Map<Direction, AECableType> connections) {
+        var key = new SimpleCableKey(appearance.cableType(), appearance.color(), Map.copyOf(connections));
         return SIMPLE_CABLE_DATA.computeIfAbsent(key, ignored -> {
             PreviewDebugStats.modelDataBuilt();
             PreviewDebugStats.ae2ModelDataBuilt();
-            var state = simpleRenderState(
-                    appearance.cableType(),
-                    appearance.color(),
-                    BlockPos.ZERO,
-                    directions
-            );
+            var state = new CableBusRenderState();
+            state.setCableType(appearance.cableType());
+            state.setCoreType(CableCoreType.fromCableType(appearance.cableType()));
+            state.setCableColor(appearance.color());
+            state.setPos(BlockPos.ZERO);
+            setConnections(state, connections);
+            for (var side : Direction.values()) {
+                state.getChannelsOnSide().put(side, 0);
+            }
             return PreviewModels.withPropertyKey(
                     ModelData.builder().with(CableBusRenderState.PROPERTY, state).build(),
                     CableBusRenderState.PROPERTY,
@@ -233,60 +333,67 @@ public final class Ae2ClientIntegration {
         });
     }
 
-    private static int directionMask(Set<Direction> directions) {
-        int mask = 0;
-        for (var direction : directions) {
-            mask |= 1 << direction.ordinal();
+    private static @Nullable CableAppearance cableAppearance(CompoundTag payload) {
+        if (!payload.contains(CABLE_ITEM, Tag.TAG_STRING)) {
+            return null;
         }
-        return mask;
-    }
-
-    static CableBusRenderState simpleRenderState(
-            AECableType cableType,
-            AEColor color,
-            BlockPos pos,
-            Set<Direction> directions
-    ) {
-        var renderState = new CableBusRenderState();
-        renderState.setCableType(cableType);
-        renderState.setCoreType(CableCoreType.fromCableType(cableType));
-        renderState.setCableColor(color);
-        renderState.setPos(pos);
-        for (var direction : directions) {
-            renderState.getConnectionTypes().put(direction, cableType);
-            renderState.getCableBusAdjacent().add(direction);
-            renderState.getChannelsOnSide().put(direction, 0);
-        }
-        return renderState;
-    }
-
-    private static CableAppearance cableAppearance(BlockSnapshot captured) {
-        var payload = captured.payload(Ae2Integration.CABLE_ID);
         var cableId = ResourceLocation.tryParse(payload.getString(CABLE_ITEM));
-        return cableId == null ? null : CABLE_APPEARANCES.computeIfAbsent(cableId, Ae2ClientIntegration::loadAppearance);
+        if (cableId == null) {
+            return null;
+        }
+        return CABLE_APPEARANCES.computeIfAbsent(cableId, Ae2ClientIntegration::loadAppearance).orElse(null);
     }
 
-    private static CableAppearance loadAppearance(ResourceLocation cableId) {
+    private static Optional<CableAppearance> loadAppearance(ResourceLocation cableId) {
         var item = BuiltInRegistries.ITEM.get(cableId);
         if (!(item instanceof IPartItem<?> partItem)) {
-            return null;
+            return Optional.empty();
         }
         var part = partItem.createPart();
         if (!(part instanceof ICablePart cable)) {
-            return null;
+            return Optional.empty();
         }
-        return new CableAppearance(cable.getCableConnectionType(), cable.getCableColor());
+        return Optional.of(new CableAppearance(cable.getCableConnectionType(), cable.getCableColor()));
     }
 
-    private static CompoundTag cableBusTag(BlockSnapshot captured) {
-        var payload = captured.payload(Ae2Integration.CABLE_ID);
-        if (!payload.contains(CABLE_ITEM)) {
-            return new CompoundTag();
+    private static boolean hasAttachments(CompoundTag payload) {
+        if (!payload.getCompound(FACADES).isEmpty()) {
+            return true;
         }
+        for (var side : payload.getCompound(PARTS).getAllKeys()) {
+            if (!CENTER.equals(side)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static CompoundTag cableBusTag(CompoundTag payload) {
         var cableBus = new CompoundTag();
-        var cable = new CompoundTag();
-        cable.putString("id", payload.getString(CABLE_ITEM));
-        cableBus.put("cable", cable);
+        var parts = payload.getCompound(PARTS);
+        for (var sideName : parts.getAllKeys()) {
+            var itemId = parts.getCompound(sideName).getCompound(ITEM).getString("id");
+            var side = CENTER.equals(sideName) ? null : Direction.byName(sideName);
+            if (itemId.isEmpty() || side == null && !CENTER.equals(sideName)) {
+                continue;
+            }
+            var part = new CompoundTag();
+            part.putString("id", itemId);
+            cableBus.put(side == null ? "cable" : side.getSerializedName(), part);
+        }
+        if (!cableBus.contains("cable") && payload.contains(CABLE_ITEM, Tag.TAG_STRING)) {
+            var cable = new CompoundTag();
+            cable.putString("id", payload.getString(CABLE_ITEM));
+            cableBus.put("cable", cable);
+        }
+        var facades = payload.getCompound(FACADES);
+        for (var sideName : facades.getAllKeys()) {
+            var side = Direction.byName(sideName);
+            if (side != null) {
+                cableBus.put("facade" + StringUtils.capitalize(side.getSerializedName()),
+                        facades.getCompound(sideName).copy());
+            }
+        }
         return cableBus;
     }
 
@@ -301,6 +408,6 @@ public final class Ae2ClientIntegration {
     }
 
     private record CableAppearance(AECableType cableType, AEColor color) {}
-    private record SimpleCableKey(AECableType cableType, AEColor color, int connectionMask) {}
 
+    private record SimpleCableKey(AECableType cableType, AEColor color, Map<Direction, AECableType> connections) {}
 }
