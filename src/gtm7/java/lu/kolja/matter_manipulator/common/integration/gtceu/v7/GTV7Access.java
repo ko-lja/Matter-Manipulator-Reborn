@@ -346,6 +346,11 @@ public final class GTV7Access implements GTAccess {
     }
 
     @Override
+    public CompoundTag transformPipeNbt(CompoundTag blockEntity, DirectionTransform transform) {
+        return GTNbtTransform.transformPipeConnections(blockEntity, transform);
+    }
+
+    @Override
     public CompoundTag transformMachineNbt(CompoundTag blockEntity, DirectionTransform transform) {
         return GTNbtTransform.transformOutputFacings(blockEntity, transform);
     }

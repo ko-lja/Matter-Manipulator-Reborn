@@ -40,7 +40,10 @@ sourceSets {
     gtm8 {
         compileClasspath += main.output + main.compileClasspath
     }
-    main.runtimeClasspath += gtm7.output + gtm8.output
+    gtstart {
+        compileClasspath += main.output + main.compileClasspath
+    }
+    main.runtimeClasspath += gtm7.output + gtm8.output + gtstart.output
 }
 
 legacyForge {
@@ -56,6 +59,7 @@ legacyForge {
             sourceSet(sourceSets.main)
             sourceSet(sourceSets.gtm7)
             sourceSet(sourceSets.gtm8)
+            sourceSet(sourceSets.gtstart)
         }
     }
 
@@ -98,6 +102,7 @@ mixin {
 obfuscation {
     createRemappingConfiguration(configurations.gtm7CompileOnly)
     createRemappingConfiguration(configurations.gtm8CompileOnly)
+    createRemappingConfiguration(configurations.gtstartCompileOnly)
 }
 
 repositories {
@@ -142,6 +147,12 @@ repositories {
     maven {
         url = uri("https://repo.expandium.net/releases")
     }
+    maven {
+        url = uri("https://repo.expandium.net/snapshots")
+        content {
+            includeModule("com.gregtechceu.gtceu", "gtceu-st-1.20.1")
+        }
+    }
 }
 
 dependencies {
@@ -164,6 +175,8 @@ dependencies {
     modGtm7CompileOnly("com.lowdragmc.ldlib:ldlib-forge-1.20.1:$ldlib_version") { transitive = false }
     modGtm8CompileOnly("com.gregtechceu.gtceu:gtceu-1.20.1:$gtceu8_version") { transitive = false }
     modGtm8CompileOnly("brachy.modularui:modularui-mc1.20.1:$gtceu8_modularui_version") { transitive = false }
+    modGtstartCompileOnly("com.gregtechceu.gtceu:gtceu-st-1.20.1:$gtstart_version") { transitive = false }
+    modGtstartCompileOnly("com.lowdragmc.ldlib2:ldlib2-forge-1.20.1:$ldlib2_version") { transitive = false }
     if (!dataRun) {
         modRuntimeOnly("com.gregtechceu.gtceu:gtceu-1.20.1:$gtceu_version") { transitive = false }
         modRuntimeOnly("com.lowdragmc.ldlib:ldlib-forge-1.20.1:$ldlib_version") { transitive = false }
@@ -202,7 +215,7 @@ dependencies {
     implementation(jarJar("lu.kolja:mixinloadconditions-forge:0.2.0"))
 }
 
-["gtm7", "gtm8"].each { adapter ->
+["gtm7", "gtm8", "gtstart"].each { adapter ->
     def namedJar = tasks.register("${adapter}Jar", Jar) {
         from sourceSets[adapter].output
         archiveClassifier = adapter

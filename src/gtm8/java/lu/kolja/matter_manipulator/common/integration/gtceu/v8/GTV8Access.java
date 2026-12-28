@@ -347,6 +347,11 @@ public final class GTV8Access implements GTAccess {
     }
 
     @Override
+    public CompoundTag transformPipeNbt(CompoundTag blockEntity, DirectionTransform transform) {
+        return GTNbtTransform.transformPipeConnections(blockEntity, transform);
+    }
+
+    @Override
     public CompoundTag transformMachineNbt(CompoundTag blockEntity, DirectionTransform transform) {
         return GTNbtTransform.transformOutputFacingsV8(blockEntity, transform);
     }

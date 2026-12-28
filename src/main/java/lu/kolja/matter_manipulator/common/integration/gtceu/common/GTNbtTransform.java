@@ -7,6 +7,7 @@ import net.minecraft.nbt.Tag;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.function.UnaryOperator;
 
 public final class GTNbtTransform {
 
@@ -27,7 +28,17 @@ public final class GTNbtTransform {
     private static final List<String> TRAIT_OUTPUT_FACINGS = List.of("itemOutputDirection", "fluidOutputDirection");
     private static final List<String> PIPE_CONNECTIONS = List.of("connections", "blockedConnections");
 
+    private static final String MANAGED = "managed";
+
     private GTNbtTransform() {}
+
+    public static CompoundTag inManaged(CompoundTag blockEntity, UnaryOperator<CompoundTag> transform) {
+        var output = blockEntity.copy();
+        if (blockEntity.contains(MANAGED, Tag.TAG_COMPOUND)) {
+            output.put(MANAGED, transform.apply(blockEntity.getCompound(MANAGED)));
+        }
+        return output;
+    }
 
     public static CompoundTag transformCovers(CompoundTag blockEntity, DirectionTransform transform) {
         var output = blockEntity.copy();
@@ -152,6 +163,8 @@ public final class GTNbtTransform {
         var payload = output.getCompound(PAYLOAD);
         if (payload.contains(DATA, Tag.TAG_COMPOUND)) {
             payload.put(DATA, transformCoverData(uid.getString(ID), payload.getCompound(DATA), transform));
+        } else if (output.contains(PAYLOAD, Tag.TAG_COMPOUND)) {
+            output.put(PAYLOAD, transformCoverData(uid.getString(ID), payload, transform));
         }
         return output;
     }

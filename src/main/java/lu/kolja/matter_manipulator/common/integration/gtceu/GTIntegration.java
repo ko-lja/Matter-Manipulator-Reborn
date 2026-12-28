@@ -22,7 +22,8 @@ public final class GTIntegration {
     public static final ResourceLocation COVER_ID = new ResourceLocation("gtceu", "covers");
     public static final ResourceLocation MAINTENANCE_ID = new ResourceLocation("gtceu", "maintenance");
 
-    public static final String GTM7_VERSIONS = "[1.7.0,2.0.0-alpha),[7.5.0-alpha,8.0.0-alpha)";
+    public static final String GTM7_VERSIONS = "[1.7.0,1.7.2-alpha),[7.5.0-alpha,8.0.0-alpha)";
+    public static final String GTM_START_VERSIONS = "[1.7.2-alpha,2.0.0-alpha)";
     public static final String GTM8_VERSIONS = "[8.0.0-alpha,9.0.0-alpha)";
 
     private static @Nullable GTAccess access;
@@ -31,8 +32,8 @@ public final class GTIntegration {
 
     public static void register(IntegrationRegistrar registrar) {
         if (access == null) {
-            MatterManipulator.LOGGER.warn("GTM {} is not supported (supported versions: V7: {}, V8: {}); ",
-                installedVersion(), GTM7_VERSIONS, GTM8_VERSIONS);
+            MatterManipulator.LOGGER.warn("GTM {} is not supported (supported versions: V7: {}, V8: {}, StarT: {})",
+                installedVersion(), GTM7_VERSIONS, GTM8_VERSIONS, GTM_START_VERSIONS);
             return;
         }
         GTBlockIntegrations.register(registrar, access);

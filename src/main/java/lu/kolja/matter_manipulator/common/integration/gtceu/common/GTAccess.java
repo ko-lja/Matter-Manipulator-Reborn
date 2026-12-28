@@ -104,6 +104,8 @@ public interface GTAccess {
 
     ItemStack insertTape(BlockEntity hatch, ItemStack tape);
 
+    CompoundTag transformPipeNbt(CompoundTag blockEntity, DirectionTransform transform);
+
     CompoundTag transformMachineNbt(CompoundTag blockEntity, DirectionTransform transform);
 
     CompoundTag transformCoverNbt(CompoundTag blockEntity, DirectionTransform transform);

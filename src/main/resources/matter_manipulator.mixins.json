@@ -6,7 +6,8 @@
   "refmap": "matter_manipulator.refmap.json",
   "mixins": [
     "ModelDataManagerMixin",
-    "integration.gtceu.v7.AccessorMaintenanceHatchPartMachine"
+    "integration.gtceu.v7.AccessorMaintenanceHatchPartMachine",
+    "integration.gtceu.start.AccessorMaintenanceHatchPartMachine"
   ],
   "client": [],
   "server": [],

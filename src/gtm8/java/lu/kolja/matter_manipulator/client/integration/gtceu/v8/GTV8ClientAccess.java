@@ -16,7 +16,7 @@ import org.jetbrains.annotations.Nullable;
 public final class GTV8ClientAccess implements GTClientAccess {
 
     @Override
-    public ModelData pipeModelData(BlockAndTintGetter level, BlockPos pos, int connections, int blockedConnections) {
+    public ModelData pipeModelData(BlockState state, BlockAndTintGetter level, BlockPos pos, int connections, int blockedConnections) {
         return ModelData.builder()
                 .with(GTModelProperties.LEVEL, level)
                 .with(GTModelProperties.POS, pos)
@@ -30,7 +30,7 @@ public final class GTV8ClientAccess implements GTClientAccess {
         if (!(pipe instanceof IPipeNode<?, ?> node)) {
             return ModelData.EMPTY;
         }
-        return pipeModelData(level, pipe.getBlockPos(), node.getVisualConnections(), node.getBlockedConnections());
+        return pipeModelData(pipe.getBlockState(), level, pipe.getBlockPos(), node.getVisualConnections(), node.getBlockedConnections());
     }
 
     @Override

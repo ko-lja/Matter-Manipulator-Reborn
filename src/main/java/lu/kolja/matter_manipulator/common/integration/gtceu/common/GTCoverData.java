@@ -12,6 +12,7 @@ public final class GTCoverData {
     private static final String SLOT = "Slot";
     private static final String ID = "id";
     private static final String COUNT = "Count";
+    private static final String DIRECT_SIGNAL = "redstoneDirectSignalOutput";
 
     private GTCoverData() {}
 
@@ -19,6 +20,28 @@ public final class GTCoverData {
         var output = data.copy();
         toV7Layout(output);
         return output;
+    }
+
+    public static CompoundTag fromStarT(CompoundTag data) {
+        var output = data.copy();
+        if (output.getInt(DIRECT_SIGNAL) == 0) {
+            output.remove(DIRECT_SIGNAL);
+        }
+        fillEmptyFilterSlots(output);
+        return output;
+    }
+
+    private static void fillEmptyFilterSlots(CompoundTag tag) {
+        for (var key : tag.getAllKeys()) {
+            if (!(tag.get(key) instanceof CompoundTag compound)) {
+                continue;
+            }
+            if (key.equals(FILTER_ITEM) && compound.isEmpty()) {
+                tag.put(key, ItemStack.EMPTY.save(new CompoundTag()));
+            } else {
+                fillEmptyFilterSlots(compound);
+            }
+        }
     }
 
     private static void toV7Layout(CompoundTag tag) {

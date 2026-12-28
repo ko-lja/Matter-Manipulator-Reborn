@@ -10,7 +10,7 @@ import org.jetbrains.annotations.Nullable;
 
 public interface GTClientAccess {
 
-    ModelData pipeModelData(BlockAndTintGetter level, BlockPos pos, int connections, int blockedConnections);
+    ModelData pipeModelData(BlockState state, BlockAndTintGetter level, BlockPos pos, int connections, int blockedConnections);
 
     ModelData pipeModelData(BlockEntity pipe, BlockAndTintGetter level);
 

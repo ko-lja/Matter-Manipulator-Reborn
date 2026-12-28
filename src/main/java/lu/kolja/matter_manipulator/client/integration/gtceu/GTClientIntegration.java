@@ -15,6 +15,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.ColorResolver;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -31,7 +32,7 @@ public final class GTClientIntegration {
     private static final String PIPE_CONNECTIONS = "pipe_connections";
     private static final String PIPE_BLOCKED_CONNECTIONS = "pipe_blocked_connections";
     private static final String PAINTING_COLOR = "painting_color";
-    private static final Map<PipeMasks, ModelData> SIMPLE_PIPE_DATA = new HashMap<>();
+    private static final Map<SimplePipe, ModelData> SIMPLE_PIPE_DATA = new HashMap<>();
     private static @Nullable GTClientAccess client;
 
     private GTClientIntegration() {}
@@ -58,7 +59,7 @@ public final class GTClientIntegration {
                 var tag = payload(context.captured());
                 var masks = routeMasks(tag, context.lineDirections());
                 if (context.detail() != PreviewDetail.FULL || simpleSyntheticPipe(context.captured(), tag)) {
-                    return simplePipeModelData(client, masks);
+                    return simplePipeModelData(client, context.state(), masks);
                 }
                 PreviewDebugStats.fakeBlockEntityCreated();
                 var pipe = client.previewPipe(context.state(), context.pos(), context.level(), masks.connections(),
@@ -85,7 +86,7 @@ public final class GTClientIntegration {
                 int connections = transformDirectionMask(sourcePipe.connections(), context.transform());
                 int blockedConnections = transformDirectionMask(sourcePipe.blockedConnections(), context.transform());
                 if (context.detail() != PreviewDetail.FULL) {
-                    return simplePipeModelData(client, new PipeMasks(connections, blockedConnections));
+                    return simplePipeModelData(client, context.previewState(), new PipeMasks(connections, blockedConnections));
                 }
                 PreviewDebugStats.fakeBlockEntityCreated();
                 var previewPipe = client.previewPipe(context.previewState(), context.previewPos(), context.level(),
@@ -122,11 +123,11 @@ public final class GTClientIntegration {
         return pipe;
     }
 
-    static ModelData simplePipeModelData(GTClientAccess client, PipeMasks masks) {
-        return SIMPLE_PIPE_DATA.computeIfAbsent(masks, ignored -> {
+    static ModelData simplePipeModelData(GTClientAccess client, BlockState state, PipeMasks masks) {
+        return SIMPLE_PIPE_DATA.computeIfAbsent(new SimplePipe(state.getBlock(), masks), ignored -> {
             PreviewDebugStats.modelDataBuilt();
             PreviewDebugStats.gtceuModelDataBuilt();
-            return client.pipeModelData(NoBlockEntityLevel.INSTANCE, BlockPos.ZERO, masks.connections(),
+            return client.pipeModelData(state, NoBlockEntityLevel.INSTANCE, BlockPos.ZERO, masks.connections(),
                     masks.blockedConnections());
         });
     }
@@ -173,6 +174,8 @@ public final class GTClientIntegration {
     }
 
     record PipeMasks(int connections, int blockedConnections) {}
+
+    private record SimplePipe(Block block, PipeMasks masks) {}
 
     private enum NoBlockEntityLevel implements BlockAndTintGetter {
         INSTANCE;

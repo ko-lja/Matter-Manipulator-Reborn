@@ -128,7 +128,7 @@ public final class GTBlockIntegrations {
 
             @Override
             public CompoundTag transformBlockEntity(IntegrationContext.Transform context, CompoundTag blockEntity) {
-                return GTNbtTransform.transformPipeConnections(blockEntity, context.transform());
+                return access.transformPipeNbt(blockEntity, context.transform());
             }
 
             @Override
