@@ -10,6 +10,7 @@ import lu.kolja.matter_manipulator.common.integration.laserio.LaserIoIntegration
 import lu.kolja.matter_manipulator.common.integration.littletiles.LittleTilesIntegration;
 import lu.kolja.matter_manipulator.common.integration.mekanism.MekanismIntegration;
 import lu.kolja.matter_manipulator.common.integration.mekanism.generators.MekanismGeneratorsIntegration;
+import lu.kolja.matter_manipulator.common.integration.modularrouters.ModularRoutersIntegration;
 import lu.kolja.matter_manipulator.common.integration.projectred.ProjectRedIntegration;
 import lu.kolja.matter_manipulator.common.integration.rechiseled.RechiseledIntegration;
 import net.minecraftforge.fml.ModList;
@@ -28,6 +29,7 @@ public enum IntegrationModule {
     LITTLE_TILES(r -> LittleTilesIntegration.register(r), "littletiles"),
     MEKANISM(r -> MekanismIntegration.register(r), "mekanism"),
     MEKANISM_GENERATORS(r -> MekanismGeneratorsIntegration.register(r), "mekanism", "mekanismgenerators"),
+    MODULAR_ROUTERS(r -> ModularRoutersIntegration.register(r), "modularrouters"),
     PROJECT_RED(r -> ProjectRedIntegration.register(r), "cb_multipart", "projectred_core"),
     RECHISELED(r -> RechiseledIntegration.register(r), "rechiseled");
 
