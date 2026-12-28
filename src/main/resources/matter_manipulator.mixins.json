@@ -6,6 +6,7 @@
   "refmap": "matter_manipulator.refmap.json",
   "mixins": [
     "ModelDataManagerMixin",
+    "integration.projectred.TileMultipartLightMixin",
     "integration.gtceu.v7.AccessorMaintenanceHatchPartMachine",
     "integration.gtceu.start.AccessorMaintenanceHatchPartMachine"
   ],
